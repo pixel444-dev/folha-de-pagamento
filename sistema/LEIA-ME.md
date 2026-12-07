@@ -61,6 +61,7 @@ Na primeira vez que o sistema é aberto num computador, aparece um convite para 
 2. Clique em **Abrir folha**: todos os funcionários ativos daquela folha entram com salário, acréscimos, descontos e parcelas de vales.
 3. Lance **faltas** (dias, aceita 0,5), **sábados**, **horas extras** e **atrasos** (aceitam `1:30` ou `1h30`) e **comissão**.
    Vales, compras e acréscimos (erro de folha, produção, meta…) ficam no botão **Ajustes** de cada pessoa.
+   A coluna **Vales e descontos** mostra, em cada linha, todos os vales (com a parcela, ex.: "Vale 14/10 (1/3)"), compras e descontos que vão sair neste mês, com o valor. Se os vales de alguém foram adiados para a próxima folha, aparece a etiqueta amarela **Vale adiado**. Parando o mouse sobre o valor da coluna **Descontos** aparece de onde vem cada desconto (faltas, atrasos, regras, vales).
    Tudo é salvo automaticamente.
 4. **Imprimir cards** abre os cards em folhas A4. Marque também a **lista de conferência** para controlar os PIX pagos.
    Os cards ficam encostados uns nos outros: corte nas linhas tracejadas (marcadas com ✂) e cada corte já separa dois cards.
