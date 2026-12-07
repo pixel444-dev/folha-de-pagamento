@@ -224,7 +224,7 @@ export const ROTEIROS = [
       {
         alvo: 'folha-tabela',
         titulo: 'Lançar o mês',
-        texto: 'Para cada pessoa, digite as **faltas** (em dias; meio dia = 0,5), os **sábados** trabalhados, as **horas extras** e os **atrasos** (escreva 1:30 ou 1h30). **Enter** ou as setas ↑ ↓ descem para a pessoa de baixo. Os valores são recalculados na hora.',
+        texto: 'Para cada pessoa, digite as **faltas** (em dias; meio dia = 0,5), os **sábados** trabalhados, as **horas extras** e os **atrasos** (escreva 1:30 ou 1h30). **Enter** ou as setas ↑ ↓ descem para a pessoa de baixo. Os valores são recalculados na hora. A coluna **Vales e descontos** mostra cada vale (com a parcela, ex.: 1/3), compra ou desconto que sai neste mês, com o valor: confira antes de fechar.',
         seFaltar: 'A tabela aparece depois que a folha é aberta.',
       },
       {

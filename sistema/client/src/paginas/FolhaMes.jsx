@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { guardarMes, mesDaTela } from '../mesEscolhido.js';
 import { CampoNumero } from '../componentes/Campos.jsx';
 import DetalheLancamento from './DetalheLancamento.jsx';
-import { calcularLancamento, somarResultados } from '@shared/calculo.js';
+import { calcularLancamento, parcelasDoMes, somarResultados } from '@shared/calculo.js';
 import { brl, competencia, fmtHoras, fmtQtd, rotuloFolha, valor } from '@shared/formato.js';
 import { formatarDado, situacaoDaRegra, temCondicoes } from '@shared/regras.js';
 
@@ -146,6 +146,11 @@ export default function FolhaMes() {
   }, [dados, aberta]);
 
   const totais = useMemo(() => somarResultados(linhas.map((l) => l.resultado)), [linhas]);
+  // Soma da coluna "Vales e descontos" (vales, compras e descontos lançados no mês).
+  const totalVales = useMemo(
+    () => Math.round(linhas.reduce((s, l) => s + descontosDoMes(l.resultado).reduce((t, d) => t + d.valor, 0), 0) * 100) / 100,
+    [linhas],
+  );
 
   // Soma das folhas já abertas no mês; a folha na tela entra com os valores recalculados na hora.
   const totaisMes = useMemo(() => {
@@ -395,6 +400,7 @@ export default function FolhaMes() {
                     </th>
                   ))}
                   {regrasCondicionais.map((b) => <th key={`r${b.id}`} className="centro">{b.nome}</th>)}
+                  <th className="col-vales">Vales e descontos<span className="th-dica">o que sai neste mês</span></th>
                   <th className="dir">Proventos</th>
                   <th className="dir">Descontos</th>
                   <th className="dir">Líquido</th>
@@ -461,8 +467,17 @@ export default function FolhaMes() {
                           />
                         </td>
                       ))}
+                      <td className="col-vales">
+                        <ValesDaLinha
+                          lancamento={l}
+                          aberta={aberta}
+                          ano={dados.folha_mensal.ano}
+                          mes={dados.folha_mensal.mes}
+                          aoAbrir={() => setDetalheId(l.id)}
+                        />
+                      </td>
                       <td className="dir num">{valor(r.total_proventos)}</td>
-                      <td className="dir num">
+                      <td className="dir num" title={r.descontos.length ? r.descontos.map((d) => `${d.rotulo}${d.detalhe ? ` (${d.detalhe})` : ''}: ${valor(d.valor)}`).join('\n') : undefined}>
                         {r.total_descontos ? <span className="negativo">− {valor(r.total_descontos)}</span> : <span className="sem-valor">—</span>}
                       </td>
                       <td className={`dir liquido-celula ${r.liquido < 0 ? 'negativo' : ''}`}>{valor(r.liquido)}</td>
@@ -475,7 +490,7 @@ export default function FolhaMes() {
                   );
                 })}
                 {!linhas.length && (
-                  <tr><td colSpan={12} className="vazio">Nenhum funcionário nesta folha.</td></tr>
+                  <tr><td colSpan={99} className="vazio">Nenhum funcionário nesta folha.</td></tr>
                 )}
               </tbody>
               {linhas.length > 0 && (
@@ -484,6 +499,7 @@ export default function FolhaMes() {
                     <td>Total ({totais.funcionarios})</td>
                     <td className="dir num">{valor(totais.salario)}</td>
                     <td colSpan={colunasVisiveis.length + campos.length + regrasCondicionais.length} />
+                    <td className="col-vales num">{totalVales ? `− ${valor(totalVales)}` : ''}</td>
                     <td className="dir num">{valor(totais.total_proventos)}</td>
                     <td className="dir num">− {valor(totais.total_descontos)}</td>
                     <td className="dir num">{valor(totais.liquido)}</td>
@@ -522,6 +538,37 @@ export default function FolhaMes() {
         </>
       )}
     </>
+  );
+}
+
+/** Vales, compras e outros descontos lançados (não entram faltas, atrasos e regras). */
+function descontosDoMes(r) {
+  return (r?.descontos || []).filter((d) => d.parcelamento_id || d.chave === 'desconto');
+}
+
+/**
+ * Coluna "Vales e descontos": cada vale (com a parcela) e cada desconto do mês, com o valor,
+ * para conferir na própria tabela o que vai ser descontado. Avisa quando os vales foram adiados.
+ */
+function ValesDaLinha({ lancamento: l, aberta, ano, mes, aoAbrir }) {
+  const itens = descontosDoMes(l.resultado);
+  const adiados = aberta && l.pular_parcelas ? parcelasDoMes(l.funcionario.parcelamentos, ano, mes) : [];
+  if (!itens.length && !adiados.length) return <span className="sem-valor">—</span>;
+  const somaAdiada = adiados.reduce((s, d) => s + d.valor, 0);
+  return (
+    <button className="lista-vales" onClick={aoAbrir} title="Abrir os ajustes deste funcionário">
+      {itens.map((d, i) => (
+        <span key={i} className="lv-item">
+          <span className="lv-nome">{d.rotulo}</span>
+          <span className="lv-valor negativo">− {valor(d.valor)}</span>
+        </span>
+      ))}
+      {adiados.length > 0 && (
+        <span className="chip chip-ambar lv-adiado" title={adiados.map((d) => `${d.descricao}: ${valor(d.valor)}`).join('\n')}>
+          {adiados.length === 1 ? 'Vale adiado' : `${adiados.length} vales adiados`} ({valor(somaAdiada)})
+        </span>
+      )}
+    </button>
   );
 }
 
