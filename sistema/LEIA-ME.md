@@ -72,6 +72,11 @@ Na primeira vez que o sistema é aberto num computador, aparece um convite para 
    - Se o card não tiver QR Code, falta titular ou banco, ou a chave está num formato que o Pix não aceita (ex.: CPF sem um número, ou tipo de chave errado). A etiqueta na lista de Funcionários diz o que falta.
 5. **Fechar folha**: os valores ficam congelados no **Histórico** (mudanças futuras de salário ou bonificação não alteram meses fechados). Se precisar corrigir, use **Reabrir folha**.
 
+**Cada funcionário recebe em uma folha só por mês.**
+- Ao trocar alguém de folha no cadastro, se a folha antiga do mês ainda estiver em andamento, a pessoa **sai dela**: vai para a folha nova do mesmo mês com o que já estava lançado (se a nova já estiver aberta) ou entra na nova quando ela for aberta. Uma mensagem conta o que aconteceu. Folhas fechadas não mudam.
+- Quem já recebeu no mês por outra folha não entra de novo (nem pelo **Incluir na folha**); aparece numa faixa cinza "Já recebem neste mês por outra folha".
+- Se alguém estiver em duas folhas do mesmo mês (por exemplo, de antes desta correção), aparece uma **faixa vermelha** e a folha **não fecha** até tirar a pessoa de uma delas (abra o nome e use **Tirar desta folha**).
+
 ## Regras de cálculo
 
 | Item | Regra |

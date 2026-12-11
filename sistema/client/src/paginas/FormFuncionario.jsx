@@ -64,6 +64,8 @@ export default function FormFuncionario({ oficina, funcionarioId, folhaInicial, 
         const f = await api.put(`/funcionarios/${funcionarioId}`, form);
         setExtra({ parcelamentos: f.parcelamentos, historico: f.historico });
         setAlterado(false);
+        // Trocou de folha: conta o que aconteceu com as folhas do mês abertas (ninguém fica em duas).
+        if (f.avisos?.length) window.alert(f.avisos.join('\n\n'));
         await aoSalvar();
         aoFechar();
       } else {

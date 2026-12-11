@@ -191,6 +191,22 @@ const contexto = (oficina, fm, funcionario) => ({
   mes: fm.mes,
 });
 
+const nomeDaFolha = (oficina, numeroFolha) => {
+  const f = folhaDaOficina(oficina, numeroFolha);
+  return `${f.numero}ª Folha${f.apelido ? ` (${f.apelido})` : ''}`;
+};
+
+/**
+ * Ninguém recebe duas vezes no mesmo mês: funcionários que já estão em outra folha (grupo) da empresa
+ * neste mês. Map funcionario_id → { folha_numero, status } da outra folha.
+ */
+function emOutraFolhaNoMes(oficinaId, ano, mes, folhaNumero) {
+  return new Map(db.prepare(`SELECT l.funcionario_id, fm.folha_numero, fm.status FROM lancamentos l
+    JOIN folhas_mensais fm ON fm.id = l.folha_mensal_id
+    WHERE fm.oficina_id = ? AND fm.ano = ? AND fm.mes = ? AND fm.folha_numero <> ?`).all(oficinaId, ano, mes, folhaNumero)
+    .map((r) => [r.funcionario_id, comum(r)]));
+}
+
 const CAMPOS_SNAPSHOT = ['nome', 'nome_completo', 'funcao', 'salario', 'pix_tipo', 'pix_chave', 'pix_titular', 'pix_banco'];
 
 /** Folha do mês completa: lançamentos com o cálculo de cada funcionário. */
@@ -220,9 +236,20 @@ function carregarFolhaMensal(fmId) {
   lancamentos.sort((a, b) => porNome(a.funcionario, b.funcionario));
 
   const presentes = new Set(lancamentos.map((l) => l.funcionario_id));
-  const pendentes = fechada ? [] : db.prepare(
+  const emOutra = emOutraFolhaNoMes(fm.oficina_id, fm.ano, fm.mes, fm.folha_numero);
+  const outraFolha = (fid) => {
+    const x = emOutra.get(fid);
+    return { folha_numero: x.folha_numero, folha_nome: nomeDaFolha(oficina, x.folha_numero), folha_fechada: x.status === 'fechada' };
+  };
+  // Do cadastro desta folha mas fora da lista: os que já estão em outra folha deste mês não entram aqui.
+  const foraDaLista = fechada ? [] : db.prepare(
     'SELECT id, nome, funcao FROM funcionarios WHERE oficina_id = ? AND folha_numero = ? AND ativo = 1',
   ).all(fm.oficina_id, fm.folha_numero).map(comum).filter((f) => !presentes.has(f.id)).sort(porNome);
+  const pendentes = foraDaLista.filter((f) => !emOutra.has(f.id));
+  const em_outra_folha = foraDaLista.filter((f) => emOutra.has(f.id)).map((f) => ({ ...f, ...outraFolha(f.id) }));
+  // Estão nesta folha e também em outra do mesmo mês: receberiam duas vezes.
+  const duplicados = lancamentos.filter((l) => emOutra.has(l.funcionario_id))
+    .map((l) => ({ lancamento_id: l.id, funcionario_id: l.funcionario_id, nome: l.funcionario.nome, ...outraFolha(l.funcionario_id) }));
 
   if (!fechada) fm.totais = somarResultados(lancamentos.map((l) => l.resultado));
 
@@ -232,6 +259,8 @@ function carregarFolhaMensal(fmId) {
     folha: folhaDaOficina(oficina, fm.folha_numero),
     lancamentos,
     pendentes,
+    em_outra_folha,
+    duplicados,
   };
 }
 
@@ -635,11 +664,14 @@ function salvarFuncionario(oficina, corpo, funcionarioId = null) {
     textoOuNulo(b.admissao), textoOuNulo(b.observacoes), b.ativo === false ? 0 : 1,
   ];
 
-  return tx(() => {
+  const avisos = [];
+  const fid = tx(() => {
     let fid = funcionarioId;
     if (fid) {
+      const folhaAntiga = db.prepare('SELECT folha_numero FROM funcionarios WHERE id = ?').get(fid).folha_numero;
       db.prepare(`UPDATE funcionarios SET folha_numero = ?, nome = ?, nome_completo = ?, funcao = ?, salario = ?, comissionado = ?,
         pix_tipo = ?, pix_chave = ?, pix_titular = ?, pix_banco = ?, admissao = ?, observacoes = ?, ativo = ? WHERE id = ?`).run(...valores, fid);
+      if (folhaAntiga !== folha) avisos.push(...trocarDeFolha(oficina, fid, nome.toUpperCase(), folhaAntiga, folha));
     } else {
       fid = Number(db.prepare(`INSERT INTO funcionarios (folha_numero, nome, nome_completo, funcao, salario, comissionado,
         pix_tipo, pix_chave, pix_titular, pix_banco, admissao, observacoes, ativo, oficina_id)
@@ -664,19 +696,57 @@ function salvarFuncionario(oficina, corpo, funcionarioId = null) {
     }
     return fid;
   });
+  return { fid, avisos };
+}
+
+/**
+ * O funcionário passou para outra folha (grupo). Nas folhas do mês ainda abertas da folha antiga ele sai,
+ * senão ficaria nas duas e receberia duas vezes: o lançamento (faltas, horas, descontos) vai junto para a
+ * folha nova do mesmo mês, se ela já estiver aberta; se ela ainda não foi aberta, ele entra quando for.
+ * Folhas fechadas não mudam. Se a folha nova do mês já fechou sem ele, ele recebe este mês pela antiga.
+ */
+function trocarDeFolha(oficina, fid, nome, folhaAntiga, folhaNova) {
+  const avisos = [];
+  const abertas = db.prepare(`SELECT l.id AS lancamento_id, fm.ano, fm.mes FROM lancamentos l
+    JOIN folhas_mensais fm ON fm.id = l.folha_mensal_id
+    WHERE l.funcionario_id = ? AND fm.oficina_id = ? AND fm.folha_numero = ? AND fm.status = 'aberta'`).all(fid, oficina.id, folhaAntiga);
+  const naNova = db.prepare('SELECT id, status FROM folhas_mensais WHERE oficina_id = ? AND folha_numero = ? AND ano = ? AND mes = ?');
+  const jaEsta = db.prepare('SELECT 1 FROM lancamentos WHERE folha_mensal_id = ? AND funcionario_id = ?');
+  const antiga = nomeDaFolha(oficina, folhaAntiga);
+  const nova = nomeDaFolha(oficina, folhaNova);
+  for (const a of abertas) {
+    const mes = `${String(a.mes).padStart(2, '0')}/${a.ano}`;
+    const fm = naNova.get(oficina.id, folhaNova, a.ano, a.mes);
+    if (fm && jaEsta.get(fm.id, fid)) {
+      db.prepare('DELETE FROM lancamentos WHERE id = ?').run(a.lancamento_id);
+      avisos.push(`${nome} saiu da ${antiga} de ${mes}: já estava na ${nova} desse mês.`);
+    } else if (fm?.status === 'fechada') {
+      avisos.push(`A ${nova} de ${mes} já está fechada, então ${nome} continua recebendo esse mês pela ${antiga}. `
+        + 'Nos próximos meses vai pela folha nova.');
+    } else if (fm) {
+      db.prepare('UPDATE lancamentos SET folha_mensal_id = ? WHERE id = ?').run(fm.id, a.lancamento_id);
+      avisos.push(`${nome} passou da ${antiga} para a ${nova} de ${mes}, com o que já estava lançado.`);
+    } else {
+      db.prepare('DELETE FROM lancamentos WHERE id = ?').run(a.lancamento_id);
+      avisos.push(`${nome} saiu da ${antiga} de ${mes} e vai entrar na ${nova} quando ela for aberta. `
+        + 'Se já havia faltas, horas ou descontos lançados na folha antiga, lance de novo na nova.');
+    }
+  }
+  return avisos;
 }
 
 app.post('/api/oficinas/:id/funcionarios', (req, res) => {
   const o = oficinaOu404(req.params.id);
-  const fid = salvarFuncionario(o, req.body);
+  const { fid } = salvarFuncionario(o, req.body);
   res.status(201).json(carregarFuncionarios([fid])[0]);
 });
 
 app.put('/api/funcionarios/:id', (req, res) => {
   const atual = db.prepare('SELECT * FROM funcionarios WHERE id = ?').get(id(req.params.id)) || falhar(404, 'Funcionário não encontrado.');
-  salvarFuncionario(carregarOficina(atual.oficina_id), req.body, atual.id);
+  const { avisos } = salvarFuncionario(carregarOficina(atual.oficina_id), req.body, atual.id);
   const [f] = carregarFuncionarios([atual.id]);
   f.historico = historicoDoFuncionario(f);
+  f.avisos = avisos;
   res.json(f);
 });
 
@@ -807,8 +877,12 @@ app.post('/api/folhas-mensais', (req, res) => {
   const fmId = tx(() => {
     const novo = Number(db.prepare('INSERT INTO folhas_mensais (oficina_id, folha_numero, ano, mes) VALUES (?, ?, ?, ?)')
       .run(o.id, folhaNumero, ano, mes).lastInsertRowid);
-    db.prepare(`INSERT INTO lancamentos (folha_mensal_id, funcionario_id)
-      SELECT ?, id FROM funcionarios WHERE oficina_id = ? AND folha_numero = ? AND ativo = 1`).run(novo, o.id, folhaNumero);
+    // Quem já está em outra folha deste mês (ex.: trocou de folha depois que a outra foi aberta) não entra de novo.
+    const emOutra = emOutraFolhaNoMes(o.id, ano, mes, folhaNumero);
+    const ins = db.prepare('INSERT INTO lancamentos (folha_mensal_id, funcionario_id) VALUES (?, ?)');
+    for (const f of db.prepare('SELECT id FROM funcionarios WHERE oficina_id = ? AND folha_numero = ? AND ativo = 1').all(o.id, folhaNumero)) {
+      if (!emOutra.has(f.id)) ins.run(novo, f.id);
+    }
     return novo;
   });
   res.status(201).json(carregarFolhaMensal(fmId));
@@ -831,6 +905,10 @@ app.delete('/api/folhas-mensais/:id', (req, res) => {
 app.post('/api/folhas-mensais/:id/fechar', (req, res) => {
   const dados = folhaMensalOu404(req.params.id);
   if (dados.folha_mensal.status === 'fechada') falhar(409, 'Esta folha já está fechada.');
+  if (dados.duplicados.length) {
+    falhar(409, `Não dá para fechar: ${dados.duplicados.map((d) => `${d.nome} também está na ${d.folha_nome} deste mês`).join('; ')}. `
+      + 'Cada funcionário só pode receber em uma folha por mês. Tire da folha em que não deve receber.');
+  }
   tx(() => {
     const salvar = db.prepare('UPDATE lancamentos SET snapshot = ? WHERE id = ?');
     for (const l of dados.lancamentos) {
@@ -872,8 +950,16 @@ app.post('/api/folhas-mensais/:id/incluir', (req, res) => {
   const candidatos = db.prepare('SELECT id FROM funcionarios WHERE oficina_id = ? AND ativo = 1 AND (folha_numero = ? OR ?)')
     .all(fm.oficina_id, fm.folha_numero, pedidos ? 1 : 0).map((f) => f.id)
     .filter((fid) => !pedidos || pedidos.includes(fid));
+  const emOutra = emOutraFolhaNoMes(fm.oficina_id, fm.ano, fm.mes, fm.folha_numero);
+  if (pedidos && candidatos.some((fid) => emOutra.has(fid))) {
+    const o = carregarOficina(fm.oficina_id);
+    const nomes = db.prepare(`SELECT id, nome FROM funcionarios WHERE id IN (${marcadores(candidatos)})`).all(...candidatos);
+    const bloqueado = nomes.find((f) => emOutra.has(f.id));
+    falhar(409, `${bloqueado.nome} já está na ${nomeDaFolha(o, emOutra.get(bloqueado.id).folha_numero)} deste mês. `
+      + 'Cada funcionário só pode receber em uma folha por mês.');
+  }
   const ins = db.prepare('INSERT OR IGNORE INTO lancamentos (folha_mensal_id, funcionario_id) VALUES (?, ?)');
-  tx(() => candidatos.forEach((fid) => ins.run(fmId, fid)));
+  tx(() => candidatos.filter((fid) => !emOutra.has(fid)).forEach((fid) => ins.run(fmId, fid)));
   res.json(carregarFolhaMensal(fmId));
 });
 
