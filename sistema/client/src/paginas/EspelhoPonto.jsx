@@ -9,6 +9,7 @@ import { fmtData, fmtHoras, fmtQtd, rotuloFolha } from '@shared/formato.js';
 const SITUACOES = {
   ok: ['verde', 'Normal'],
   falta: ['vermelho', 'Falta'],
+  meia_falta: ['vermelho', 'Meia falta'],
   conferir: ['ambar', 'Conferir'],
   sabado: ['verde', 'Sábado trabalhado'],
   folga: ['cinza', 'Folga'],

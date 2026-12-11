@@ -363,6 +363,7 @@ function Espelho({ oficina, info, aoVerPessoas }) {
           </div>
           <p className="mini" style={{ marginTop: 10 }}>
             Falta = dia de semana sem batida em que outras pessoas bateram ponto (dia em que ninguém bateu conta como feriado ou folga geral).
+            Meia falta = veio só em um período (ex.: das 7 às 11 e não voltou à tarde) e conta 0,5 falta; se ninguém bateu ponto no outro período, foi meio expediente da empresa e não conta.
             “Para conferir” são dias com batida faltando ou sobrando, ou ponto batido no domingo: esses dias não entram na conta de horas. Veja os dias e ajuste na folha se precisar.
           </p>
         </>
@@ -378,6 +379,7 @@ function Espelho({ oficina, info, aoVerPessoas }) {
 const SITUACOES = {
   ok: ['chip-verde', 'Normal'],
   falta: ['chip-vermelho', 'Falta'],
+  meia_falta: ['chip-vermelho', 'Meia falta'],
   conferir: ['chip-ambar', 'Conferir'],
   sabado: ['chip-verde', 'Sábado trabalhado'],
   folga: ['chip-cinza', 'Folga'],

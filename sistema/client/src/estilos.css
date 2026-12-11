@@ -871,7 +871,7 @@ select.campo { padding-right: 6px; }
 .espelho-tabela .marcas { white-space: pre; }
 .espelho-tabela .semana { color: #777; }
 .espelho-tabela .sit-folga, .espelho-tabela .sit-sem_expediente, .espelho-tabela .sit-sem_dados, .espelho-tabela .sit-antes_admissao { color: #999; }
-.espelho-tabela .sit-falta td { background: #fdf1f0; }
+.espelho-tabela .sit-falta td, .espelho-tabela .sit-meia_falta td { background: #fdf1f0; }
 .espelho-tabela .sit-conferir td { background: #fff8e6; }
 .espelho-tabela .nota { margin-left: 1.5mm; font-size: 7.4pt; color: #6b5a33; }
 .espelho-tabela .extra { color: #1556b8; font-weight: 600; }

@@ -128,6 +128,51 @@ test('espelho: antes da admissão não é falta', () => {
   assert.deepEqual(r.dias.map((d) => d.situacao), ['antes_admissao', 'falta']);
 });
 
+test('espelho: meia falta quando veio só um período do dia', () => {
+  // 05/10/2026 é segunda-feira. Nos outros dias alguém bateu ponto de manhã e à tarde.
+  const batidasPorDia = new Map([
+    ['2026-10-05', ['07:00', '11:00']], // só de manhã
+    ['2026-10-06', ['12:10', '17:00']], // só à tarde
+    ['2026-10-07', ['07:20', '11:00']], // só de manhã e chegou atrasado
+    ['2026-10-08', ['07:00', '17:02']], // esqueceu as batidas do almoço: conferir
+    ['2026-10-09', ['07:00', '11:00']], // a empresa toda trabalhou só de manhã
+  ]);
+  const geral = ['06:58', '11:00', '12:10', '17:00'];
+  const horasDoRelogio = new Map([
+    ['2026-10-05', geral], ['2026-10-06', geral], ['2026-10-07', geral], ['2026-10-08', geral],
+    ['2026-10-09', ['06:58', '07:00', '11:00', '11:02']],
+  ]);
+  const r = calcularEspelho({
+    inicio: '2026-10-05', fim: '2026-10-09', turnos, batidasPorDia, diasComExpediente: new Set(horasDoRelogio.keys()),
+    horasDoRelogio, ultimoDia: '2026-10-09', admissao: null,
+  });
+  assert.deepEqual(r.dias.map((d) => d.situacao), ['meia_falta', 'meia_falta', 'meia_falta', 'conferir', 'ok']);
+  assert.equal(r.dias[0].nota, 'Faltou 12:10-17:00');
+  assert.equal(r.dias[1].nota, 'Faltou 07:00-11:00');
+  assert.equal(r.dias[0].falta, 0.5);
+  assert.equal(r.faltas, 1.5);
+  assert.equal(r.horas_atraso, 0.3333); // atraso só da manhã (20 min)
+  assert.equal(r.conferir, 1);
+  assert.equal(r.trabalhados, 5);
+});
+
+test('meia falta: saída depois do horário conta como extra; entrar muito no outro turno fica para conferir', () => {
+  const um = (horas) => calcularEspelho({
+    inicio: '2026-10-05', fim: '2026-10-05', turnos, batidasPorDia: new Map([['2026-10-05', horas]]),
+    diasComExpediente: new Set(['2026-10-05']), ultimoDia: '2026-10-05', admissao: null,
+  }).dias[0];
+  const d = um(['07:00', '12:00']);
+  assert.deepEqual([d.situacao, d.extra, d.atraso], ['meia_falta', 60, 0]);
+  assert.equal(um(['07:00', '14:00']).situacao, 'conferir');
+  assert.equal(um(['07:00']).situacao, 'conferir');
+  // Horário de um turno só: duas batidas é dia normal, sem meia falta.
+  const corrido = calcularEspelho({
+    inicio: '2026-10-05', fim: '2026-10-05', turnos: lerHorario('08:00-12:00'), batidasPorDia: new Map([['2026-10-05', ['08:00', '12:00']]]),
+    diasComExpediente: new Set(['2026-10-05']), ultimoDia: '2026-10-05', admissao: null,
+  });
+  assert.equal(corrido.dias[0].situacao, 'ok');
+});
+
 test('sugere o funcionário pelo nome do relógio', () => {
   const funcionarios = [
     { id: 1, nome: 'MARIA', nome_completo: null },

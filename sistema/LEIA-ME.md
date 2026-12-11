@@ -207,6 +207,7 @@ Cada empresa tem a sua aba **Ponto**. As faltas, sábados, horas extras e atraso
 | Tolerância | pela lei (CLT art. 58): até 5 minutos em cada batida, somando no máximo 10 no dia, não contam. Passou disso, conta a diferença inteira. |
 | Hora extra / atraso | no dia, compara o tempo trabalhado com o do horário (8h50 em 07:00-11:00 12:10-17:00). |
 | Falta | dia de segunda a sexta sem batida, em que outras pessoas bateram ponto. Dia em que ninguém bateu (feriado, folga geral) não é falta. Antes da data de admissão também não. |
+| Meia falta | veio só em um período do dia (ex.: bateu 7h e 11h e não voltou à tarde, ou só veio à tarde): conta **0,5 falta** e as horas extras e atrasos contam só no período em que veio. Se ninguém bateu ponto no outro período (a empresa toda trabalhou meio expediente), não é falta. Se as duas batidas pegam mais de 1 hora do outro período (ex.: 7h e 14h), parece batida esquecida e o dia fica **para conferir**. |
 | Sábado | sábado com batida conta 1 sábado trabalhado. |
 | Para conferir | dia com batida faltando ou sobrando (ex.: esqueceu de bater o almoço) ou ponto no domingo. Esses dias não entram na conta de horas: veja em **Ver dias** e ajuste na folha se precisar. |
 | Batida repetida | duas batidas com menos de 5 minutos de diferença contam como uma só. |

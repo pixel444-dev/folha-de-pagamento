@@ -1085,8 +1085,16 @@ function espelhoDaFolha(o, folhaNumero, ano, mes, inicioPedido, fimPedido) {
   const relogios = relogiosDa(o.id);
   const ids = relogios.map((r) => r.id);
   const codigos = funcionarios.map((f) => f.ponto_codigo).filter(Boolean);
-  const diasComExpediente = new Set(!ids.length ? [] : db.prepare(`SELECT DISTINCT data FROM batidas
-    WHERE relogio_id IN (${marcadores(ids)}) AND data BETWEEN ? AND ?`).all(...ids, inicio, fim).map((b) => b.data));
+  // Horas em que alguém bateu ponto, por dia: dia sem ninguém é feriado/folga geral, turno sem ninguém é meio expediente.
+  const horasDoRelogio = new Map();
+  if (ids.length) {
+    for (const b of db.prepare(`SELECT DISTINCT data, hora FROM batidas
+      WHERE relogio_id IN (${marcadores(ids)}) AND data BETWEEN ? AND ?`).all(...ids, inicio, fim)) {
+      if (!horasDoRelogio.has(b.data)) horasDoRelogio.set(b.data, []);
+      horasDoRelogio.get(b.data).push(b.hora);
+    }
+  }
+  const diasComExpediente = new Set(horasDoRelogio.keys());
   const porCodigo = new Map();
   if (ids.length && codigos.length) {
     for (const b of db.prepare(`SELECT codigo, data, hora FROM batidas WHERE relogio_id IN (${marcadores(ids)})
@@ -1122,6 +1130,7 @@ function espelhoDaFolha(o, folhaNumero, ano, mes, inicioPedido, fimPedido) {
         turnos: lerHorario(f.ponto_horario) || turnosOficina,
         batidasPorDia: porCodigo.get(f.ponto_codigo) || new Map(),
         diasComExpediente,
+        horasDoRelogio,
         ultimoDia,
         admissao: ehData(f.admissao) ? f.admissao : null,
       }),

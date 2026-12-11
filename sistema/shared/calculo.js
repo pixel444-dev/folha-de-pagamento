@@ -28,7 +28,7 @@ export const TIPOS_DESCONTO = { vale: 'Vale', compra: 'Compra', outro: 'Outro' }
  */
 export function unidadeDasFaltas(qtd, oficina) {
   const nome = String(oficina.divisor_nome ?? '').trim() || 'dias';
-  if (nome === 'dias') return qtd === 1 ? 'dia' : 'dias';
+  if (nome === 'dias') return qtd > 0 && qtd < 2 ? 'dia' : 'dias'; // "0,5 dia", "1 dia", "2 dias"
   return nome;
 }
 

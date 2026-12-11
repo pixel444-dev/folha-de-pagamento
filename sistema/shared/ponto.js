@@ -8,6 +8,8 @@ const REPETIDA_MIN = 5;
 /** CLT art. 58 §1º: variações de até 5 minutos por batida, no máximo 10 no dia, não contam. */
 const TOLERANCIA_BATIDA = 5;
 const TOLERANCIA_DIA = 10;
+/** Meio expediente: entrada e saída podem avançar até 1 hora no turno em que a pessoa faltou. */
+const INVADE_OUTRO_TURNO = 60;
 
 // ---------------------------------------------------------------- datas e horas
 
@@ -164,6 +166,36 @@ export function calcularDia(horas, turnos) {
   };
 }
 
+/** Minutos em comum entre o intervalo [a, b] e o turno [ini, fim]. */
+const sobreposicao = (a, b, [ini, fim]) => Math.max(0, Math.min(b, fim) - Math.max(a, ini));
+
+/**
+ * Meio expediente: as batidas cobrem só parte dos turnos (ex.: veio das 7 às 11 e não voltou
+ * à tarde). Cada par de batidas (entrada e saída) precisa cair em um turno diferente, sem entrar
+ * mais de 1 hora em outro turno (aí é batida esquecida no meio do dia, não meia falta).
+ * Devolve os índices dos turnos trabalhados ou null quando não é esse caso.
+ */
+function turnosTrabalhados(marcas, turnos) {
+  if (turnos.length < 2 || !marcas.length || marcas.length % 2 || marcas.length >= turnos.length * 2) return null;
+  const m = marcas.map(minutos);
+  const usados = [];
+  for (let i = 0; i < m.length; i += 2) {
+    const [a, b] = [m[i], m[i + 1]];
+    const comum = turnos.map((t) => sobreposicao(a, b, t));
+    const melhor = comum.indexOf(Math.max(...comum));
+    if (!comum[melhor] || (usados.length && melhor <= usados.at(-1))) return null;
+    if (comum.some((c, j) => j !== melhor && c > INVADE_OUTRO_TURNO)) return null;
+    usados.push(melhor);
+  }
+  return usados;
+}
+
+/** Alguém bateu ponto no turno (até 30 minutos antes ou depois)? Sem as horas do dia, considera que sim. */
+function houveExpediente(horasDoDia, [ini, fim]) {
+  if (!horasDoDia) return true;
+  return horasDoDia.some((h) => minutos(h) >= ini - 30 && minutos(h) <= fim + 30);
+}
+
 /**
  * Espelho de ponto de um funcionário em um período.
  *
@@ -171,8 +203,10 @@ export function calcularDia(horas, turnos) {
  * diasComExpediente = Set de dias em que alguém bateu ponto no relógio (dia sem ninguém = feriado/folga geral)
  * ultimoDia         = último dia completo que veio do relógio (depois dele ainda não há dados)
  * admissao          = dia de admissão (antes dele não conta falta)
+ * horasDoRelogio    = Map(dia → horas batidas por qualquer pessoa), para saber se houve expediente
+ *                     em cada turno (sem ele, todo turno de dia com expediente conta)
  */
-export function calcularEspelho({ inicio, fim, turnos, batidasPorDia, diasComExpediente, ultimoDia, admissao }) {
+export function calcularEspelho({ inicio, fim, turnos, batidasPorDia, diasComExpediente, ultimoDia, admissao, horasDoRelogio }) {
   const dias = [];
   const total = { faltas: 0, sabados: 0, extra: 0, atraso: 0, conferir: 0, trabalhados: 0 };
   for (let d = inicio; d <= fim; d = somarDias(d, 1)) {
@@ -188,7 +222,23 @@ export function calcularEspelho({ inicio, fim, turnos, batidasPorDia, diasComExp
       dia.situacao = horas.length ? 'sabado' : 'folga';
     } else if (horas.length) {
       Object.assign(dia, calcularDia(horas, turnos));
-      if (dia.situacao === 'conferir') dia.nota = `${dia.marcas.length} ${dia.marcas.length === 1 ? 'batida' : 'batidas'} (esperado ${turnos.length * 2})`;
+      const usados = dia.situacao === 'conferir' ? turnosTrabalhados(dia.marcas, turnos) : null;
+      if (usados) {
+        // Veio só em parte dos turnos: as horas (extra/atraso) contam dentro dos turnos em que veio.
+        // Turno em que ninguém bateu ponto (empresa trabalhou meio período) não é falta.
+        const vindos = usados.map((i) => turnos[i]);
+        const faltou = turnos.filter((t, i) => !usados.includes(i) && houveExpediente(horasDoRelogio?.get(d), t));
+        Object.assign(dia, calcularDia(horas, vindos));
+        if (faltou.length) {
+          dia.situacao = 'meia_falta';
+          dia.falta = Math.round((faltou.length / turnos.length) * 100) / 100;
+          dia.nota = `Faltou ${formatarHorario(faltou).replace(/ /g, ' e ')}`;
+        } else {
+          dia.nota = 'Meio expediente na empresa';
+        }
+      } else if (dia.situacao === 'conferir') {
+        dia.nota = `${dia.marcas.length} ${dia.marcas.length === 1 ? 'batida' : 'batidas'} (esperado ${turnos.length * 2})`;
+      }
     } else if (admissao && d < admissao) {
       dia.situacao = 'antes_admissao';
     } else if (diasComExpediente.has(d)) {
@@ -198,9 +248,10 @@ export function calcularEspelho({ inicio, fim, turnos, batidasPorDia, diasComExp
     }
 
     if (dia.situacao === 'falta') total.faltas += 1;
+    if (dia.situacao === 'meia_falta') total.faltas += dia.falta;
     if (dia.situacao === 'sabado') total.sabados += 1;
     if (dia.situacao === 'conferir') total.conferir += 1;
-    if (dia.situacao === 'ok' || dia.situacao === 'conferir') total.trabalhados += dia.marcas.length ? 1 : 0;
+    if (['ok', 'conferir', 'meia_falta'].includes(dia.situacao)) total.trabalhados += dia.marcas.length ? 1 : 0;
     total.extra += dia.extra || 0;
     total.atraso += dia.atraso || 0;
     dias.push(dia);
@@ -208,7 +259,7 @@ export function calcularEspelho({ inicio, fim, turnos, batidasPorDia, diasComExp
   // Na folha as horas são decimais (1,5 = 1h30).
   return {
     dias,
-    faltas: total.faltas,
+    faltas: Math.round(total.faltas * 100) / 100,
     sabados: total.sabados,
     horas_extras: Math.round((total.extra / 60) * 10000) / 10000,
     horas_atraso: Math.round((total.atraso / 60) * 10000) / 10000,
