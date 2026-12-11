@@ -263,11 +263,106 @@ O sistema pode ficar no servidor da empresa, que fica ligado 24 horas. Os outros
 
 **Não abra a porta 3210 no roteador nem use um endereço de DDNS (como os do tipo `empresa.ddns...`) para este sistema.** Isso deixaria a folha (salários e chaves PIX) exposta para a internet inteira, sujeita a robôs que ficam testando senhas. O Tailscale cria uma rede privada e criptografada só entre os computadores autorizados, sem abrir nenhuma porta.
 
-1. Crie uma conta gratuita em [tailscale.com](https://tailscale.com) (pode ser com um e-mail da empresa). O plano gratuito atende usando a mesma conta em todos os computadores.
-2. Instale o Tailscale no servidor e entre com a conta. Nas preferências do ícone do Tailscale, ative **Run unattended**, para ele funcionar mesmo sem ninguém conectado no servidor.
-3. No [painel do Tailscale](https://login.tailscale.com/admin/machines), no menu "…" do servidor, escolha **Disable key expiry** (senão ele pede para entrar de novo a cada 6 meses).
-4. Instale o Tailscale nos computadores de fora e entre com a mesma conta.
-5. No painel aparece o endereço do servidor, que começa com `100.`. Nos computadores de fora, acesse `http://100.x.y.z:3210`.
+#### O que o Tailscale faz (e o que não faz)
+
+- Ele coloca uma **placa de rede virtual** no servidor, com um endereço que começa com `100.`. A placa de rede normal e o IP da rede local (`192.168...`) **continuam iguais**.
+- Os computadores da empresa **continuam entrando pelo endereço de sempre** (`http://192.168.x.x:3210`). Outros programas que usam o servidor na rede também não são afetados.
+- Quem está fora entra pelo endereço `100.`, e só se o aparelho estiver na mesma conta do Tailscale. Mesmo assim, o sistema continua pedindo a senha da folha.
+- Não é preciso mexer no roteador nem na internet da empresa.
+
+| Quem acessa | Por onde | Endereço |
+|---|---|---|
+| Computadores da empresa | Rede local, como hoje | `http://192.168.x.x:3210` |
+| Quem está fora | Tailscale | `http://100.x.y.z:3210` (ou `http://servidor-folha:3210`, veja o passo 5) |
+
+#### Antes de começar
+
+- O sistema já precisa estar instalado no servidor com o **`Instalar no Servidor.bat`**. A regra de firewall que ele cria já libera o Tailscale, então não é preciso mexer no firewall.
+- Você precisa entrar no servidor com um usuário **administrador** do Windows.
+- O servidor precisa ficar **ligado e sem entrar em suspensão**. Se ele dormir, ninguém de fora consegue acessar. Confira em Configurações → Sistema → Energia: a suspensão deve estar em **Nunca**.
+
+#### Passo 1: criar a conta do Tailscale
+
+1. Em qualquer computador, entre em [tailscale.com](https://tailscale.com) e clique em **Get started** (ou **Sign up**).
+2. Escolha entrar com uma conta **Google**, **Microsoft** ou outra das opções. Use de preferência uma conta da empresa, e não uma pessoal de um funcionário.
+3. Ative a **verificação em duas etapas** nessa conta Google ou Microsoft. Quem tiver a senha dessa conta pode colocar aparelhos na rede da empresa.
+
+O plano gratuito atende uma empresa pequena.
+
+#### Passo 2: instalar no servidor
+
+1. No servidor, abra [tailscale.com/download](https://tailscale.com/download) e baixe a versão para **Windows**.
+2. Instale com as opções padrão (Avançar, Avançar, Concluir).
+3. Vai aparecer um ícone do Tailscale perto do relógio. Clique nele e escolha **Log in**. O navegador abre: entre com a conta do passo 1 e confirme **Connect**.
+4. Clique de novo no ícone do Tailscale, abra **Preferences** (Preferências) e marque **Run unattended**. Sem isso, o Tailscale desliga quando ninguém estiver conectado no servidor, por exemplo depois de reiniciar.
+5. **Não mexa** nestas opções do menu, que devem ficar desligadas no servidor:
+   - **Exit node** (usar outro aparelho como saída de internet);
+   - **Run exit node** (oferecer o servidor como saída de internet);
+   - **Subnet routes** / **Advertise routes**.
+
+Depois de reiniciar o servidor, o Tailscale volta sozinho, junto com o sistema da folha.
+
+#### Passo 3: fazer o acesso não expirar
+
+Por segurança, o Tailscale pede para entrar de novo em cada aparelho a cada 6 meses. No servidor isso derrubaria o acesso de fora sem ninguém perceber, então desligue essa expiração:
+
+1. Abra o [painel do Tailscale](https://login.tailscale.com/admin/machines) (aba **Machines**).
+2. Na linha do servidor, clique em **…** (três pontinhos) e escolha **Disable key expiry**.
+
+Faça isso **só no servidor**. Nos notebooks e celulares, é melhor deixar expirar.
+
+#### Passo 4: anotar o endereço do servidor
+
+No mesmo painel, a linha do servidor mostra um endereço que começa com `100.` (por exemplo `100.84.12.7`). Anote: esse endereço **não muda**.
+
+#### Passo 5 (opcional): dar um nome fácil ao servidor
+
+1. No painel, na linha do servidor, clique em **…** → **Edit machine name**.
+2. Coloque, por exemplo, `servidor-folha` e salve.
+
+Com isso, quem estiver fora também pode entrar por `http://servidor-folha:3210`. Se o nome não abrir em algum aparelho, use o endereço `100.`, que sempre funciona.
+
+#### Passo 6: instalar nos aparelhos de fora
+
+Em cada notebook ou celular que vai acessar de fora:
+
+1. Instale o Tailscale: no computador, pelo site [tailscale.com/download](https://tailscale.com/download); no celular, pela **Play Store** ou **App Store** (procure "Tailscale").
+2. Abra e entre com a **mesma conta** do passo 1. No celular, aceite quando ele pedir para criar uma VPN.
+3. Deixe o Tailscale **ligado** (no celular, a chave Connected).
+4. Abra o navegador em `http://100.x.y.z:3210` (o endereço do passo 4) e entre com a senha da folha.
+5. Salve nos favoritos.
+
+Para quem usa conta própria em vez da mesma conta: no painel, vá em **Users → Invite users** e convide a pessoa pelo e-mail.
+
+#### Passo 7: conferir
+
+- [ ] Em um computador **da empresa**, o sistema abre pelo endereço de sempre (`http://192.168.x.x:3210`). Isso confirma que a rede local continua normal.
+- [ ] Em um aparelho **fora da empresa**, por exemplo um celular só no 4G/5G, sem Wi-Fi, o sistema abre pelo endereço `100.`.
+- [ ] Reinicie o servidor e, sem entrar no Windows dele, teste de novo pelo celular. Se abrir, o **Run unattended** está funcionando.
+
+#### Se não abrir de fora
+
+1. **O Tailscale está ligado nos dois lados?** No painel, o servidor e o aparelho precisam aparecer como **Connected**. Se o servidor aparecer como desconectado, confira o passo 2.4 (Run unattended) e o passo 3 (key expiry).
+2. **O sistema está no ar?** Teste em um computador da empresa. Se lá também não abrir, o problema é o sistema, não o Tailscale (veja "Manutenção no servidor" abaixo).
+3. **O firewall libera o Tailscale?** No servidor, abra o **PowerShell como administrador** e rode:
+
+   ```powershell
+   Get-NetFirewallRule -DisplayName "Folha de Pagamento" | Get-NetFirewallAddressFilter
+   ```
+
+   Em **RemoteAddress** precisa aparecer `100.64.0.0/10`. Se a regra não existir ou não tiver esse endereço, rode este comando, no mesmo PowerShell de administrador, para recriar a regra:
+
+   ```powershell
+   Get-NetFirewallRule -DisplayName "Folha de Pagamento" -ErrorAction SilentlyContinue | Remove-NetFirewallRule; New-NetFirewallRule -DisplayName "Folha de Pagamento" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3210 -RemoteAddress LocalSubnet,100.64.0.0/10 -Profile Any
+   ```
+
+4. **Endereço certo?** Tem que ser `http://` (sem o "s"), com `:3210` no final.
+
+#### Segurança no dia a dia
+
+- **Quando alguém sair da empresa ou perder um aparelho**: no painel (aba **Machines**), clique em **…** → **Remove** na linha do aparelho. Ele perde o acesso na hora. Se a pessoa sabia a senha da folha, troque também a senha (veja "Manutenção no servidor").
+- De vez em quando, olhe a aba **Machines** e remova aparelhos que você não reconhece.
+- Nunca abra a porta 3210 no roteador, mesmo "só para testar".
 
 ### Manutenção no servidor
 
