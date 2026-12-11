@@ -373,6 +373,25 @@ export default function FolhaMes() {
             )}
           </div>
 
+          {dados.duplicados?.length > 0 && (
+            <div className="faixa faixa-erro" data-guia="folha-duplicados">
+              <span>
+                <strong>{aberta ? 'Receberia duas vezes neste mês:' : 'Recebeu também em outra folha deste mês:'}</strong>{' '}
+                {dados.duplicados.map((d) => `${d.nome} (também na ${d.folha_nome})`).join(', ')}.
+                {aberta && ' Cada funcionário só pode receber em uma folha por mês: abra o nome e use "Tirar desta folha" na folha em que ele não deve receber. A folha não fecha enquanto isso não for resolvido.'}
+              </span>
+            </div>
+          )}
+
+          {aberta && dados.em_outra_folha?.length > 0 && (
+            <div className="faixa faixa-info">
+              <span>
+                <strong>Já recebem neste mês por outra folha (não entram nesta):</strong>{' '}
+                {dados.em_outra_folha.map((p) => `${p.nome} (${p.folha_nome})`).join(', ')}
+              </span>
+            </div>
+          )}
+
           {aberta && dados.pendentes.length > 0 && (
             <div className="faixa faixa-alerta" data-guia="folha-pendentes">
               <span>
